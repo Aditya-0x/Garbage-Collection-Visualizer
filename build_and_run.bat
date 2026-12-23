@@ -7,6 +7,5 @@ if %ERRORLEVEL% neq 0 (
     exit /b %ERRORLEVEL%
 )
 echo Build succeeded!
-echo Starting backend server and opening UI...
-start "" "index.html"
+echo Starting backend server...
 gc_server.exe

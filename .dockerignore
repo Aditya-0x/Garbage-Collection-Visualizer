@@ -1,0 +1,14 @@
+.git
+.vscode
+*.exe
+*.o
+*.obj
+*.bat
+build/
+index.html
+styles.css
+Makefile
+README.md
+render.yaml
+.DS_Store
+Thumbs.db

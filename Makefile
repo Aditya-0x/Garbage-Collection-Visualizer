@@ -1,8 +1,11 @@
 all:
-	gcc -Wall -o backend/gc_server backend/gc_server.c
+	gcc -Wall -O2 -o gc_server gc_server.c
+
+win:
+	gcc -Wall -O2 -o gc_server.exe gc_server.c -lws2_32 -lpsapi
 
 run: all
-	./backend/gc_server
+	./gc_server
 
 clean:
-	rm -f backend/gc_server
+	rm -f gc_server gc_server.exe

@@ -157,6 +157,8 @@ body {
 .server-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--txt2); flex-shrink: 0; }
 .server-status.connected .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
 .server-status.connected { color: var(--green-txt); background: var(--green-bg); border-color: transparent; }
+.server-status.waking .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.server-status.waking { color: var(--amber-txt); background: var(--amber-bg); border-color: transparent; }
 .server-status.error .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
 .server-status.error { color: var(--red-txt); background: var(--red-bg); border-color: transparent; }
 
@@ -372,7 +374,7 @@ canvas { display: block; width: 100%; transition: opacity 0.2s; }
 /* ── Error overlay ── */
 #error-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; backdrop-filter: blur(8px); }
 #error-overlay.visible { display: flex; }
-.error-box { background: var(--bg); border: none; box-shadow: 0 24px 64px rgba(0,0,0,0.2); border-radius: var(--radius-xl); padding: 2rem 2.5rem; max-width: 420px; text-align: center; }
+.error-box { background: var(--bg-grad); border: 1px solid var(--glass-border); box-shadow: 0 24px 64px rgba(0,0,0,0.2); border-radius: var(--radius-xl); padding: 2rem 2.5rem; max-width: 460px; text-align: center; }
 .error-box h2 { font-size: 18px; font-weight: 700; font-family: var(--font-h); color: var(--red); margin-bottom: 8px; }
 .error-box p { font-size: 14px; color: var(--txt2); line-height: 1.6; margin-bottom: 1.25rem; }
 .error-box pre { font-family: var(--mono); font-size: 12.5px; background: rgba(0,0,0,0.04); border-radius: var(--radius); padding: 10px 14px; color: var(--txt); text-align: left; }

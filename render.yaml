@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: gc-visualizer-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GC_PAYLOAD_KB
+        value: "512"
+      - key: GC_MAX_SESSIONS
+        value: "8"
