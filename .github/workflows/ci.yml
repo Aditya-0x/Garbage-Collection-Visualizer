@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile C backend (Linux)
+        run: gcc -Wall -Wextra -O2 -o gc_server gc_server.c
+
+      - name: Validate inline JS syntax
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, subprocess, tempfile
+          html = pathlib.Path("index.html").read_text(encoding="utf-8")
+          m = re.search(r"<script>([\s\S]*?)</script>", html)
+          assert m, "No <script> block found in index.html"
+          with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+              f.write(m.group(1))
+              js_path = f.name
+          subprocess.run(["node", "--check", js_path], check=True)
+          pathlib.Path(js_path).unlink(missing_ok=True)
+          print("JS syntax OK")
+          PY
+
+      - name: Smoke-test HTTP API, session isolation, LRU, and Linux OS stats
+        run: |
+          PORT=18080 GC_PAYLOAD_KB=512 GC_MAX_SESSIONS=2 ./gc_server &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          python3 - <<'PY'
+          import json, time, urllib.error, urllib.request
+
+          base = "http://127.0.0.1:18080"
+
+          def req(method, path, headers=None):
+              r = urllib.request.Request(base + path, method=method, headers=headers or {})
+              with urllib.request.urlopen(r, timeout=5) as resp:
+                  body = resp.read().decode("utf-8")
+                  return resp.status, dict(resp.headers.items()), json.loads(body) if body else None
+
+          for _ in range(25):
+              try:
+                  status, hdrs, health = req("GET", "/health")
+                  break
+              except Exception:
+                  time.sleep(0.1)
+          else:
+              raise RuntimeError("Server did not start in time")
+
+          assert status == 200 and health["status"] == "ok", health
+          assert hdrs.get("Access-Control-Allow-Origin") == "*", hdrs
+          assert hdrs.get("Access-Control-Allow-Private-Network") == "true", hdrs
+
+          opt_status, opt_hdrs, _ = req("OPTIONS", "/rc/alloc?sid=alice")
+          assert opt_status == 204, opt_status
+          assert "X-Session-Id" in opt_hdrs.get("Access-Control-Allow-Headers", ""), opt_hdrs
+
+          # Session isolation
+          _, _, a0 = req("GET", "/state/rc?sid=alice")
+          _, _, a1 = req("POST", "/rc/alloc?sid=alice")
+          _, _, b0 = req("GET", "/state/rc?sid=bob")
+          assert len(a0["objects"]) == 3 and len(a1["objects"]) == 4 and len(b0["objects"]) == 3
+          assert a1["os"]["rss_mb"] > 0 and a1["os"]["faults"] > 0, a1["os"]
+
+          # Header fallback
+          _, _, ah = req("GET", "/state/rc", headers={"X-Session-Id": "alice"})
+          assert len(ah["objects"]) == 4
+
+          # RC cycle / addref / dropref
+          _, _, cyc = req("POST", "/rc/cycle?sid=alice")
+          assert cyc["leaked"] == 2
+          req("POST", "/rc/addref?sid=alice")
+          req("POST", "/rc/dropref?sid=alice")
+
+          # Full Mark & Sweep cycle
+          steps = 0
+          phase = ""
+          while phase != "idle" and steps < 40:
+              _, _, ms = req("POST", "/ms/gc/step?sid=alice")
+              phase = ms["phase"]
+              steps += 1
+          assert phase == "idle" and ms["gc_count"] == 1
+
+          # Generational minor & major GC
+          _, _, g1 = req("POST", "/gen/alloc?sid=alice")
+          assert len(g1["young"]) == 7
+          req("POST", "/gen/minor?sid=alice")
+          _, _, g3 = req("POST", "/gen/major?sid=alice")
+          assert g3["major_count"] == 1
+
+          # LRU eviction (max_sessions=2)
+          req("GET", "/state/rc?sid=charlie")
+          req("POST", "/rc/alloc?sid=bob")
+          _, _, a2 = req("GET", "/state/rc?sid=alice")
+          assert len(a2["objects"]) == 3
+
+          # Method guard
+          try:
+              req("GET", "/rc/alloc")
+              raise AssertionError("Expected 404 on GET /rc/alloc")
+          except urllib.error.HTTPError as e:
+              assert e.code == 404, e.code
+
+          print("All Linux API smoke tests passed")
+          PY
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile C backend (Windows MinGW)
+        run: gcc -Wall -O2 -o gc_server.exe gc_server.c -lws2_32 -lpsapi
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t gc-visualizer-backend:ci .
+
+      - name: Smoke-test container /health
+        run: |
+          docker run -d --name gc-ci -p 10000:10000 gc-visualizer-backend:ci
+          trap 'docker logs gc-ci || true; docker rm -f gc-ci >/dev/null 2>&1 || true' EXIT
+
+          python3 - <<'PY'
+          import json, time, urllib.request
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:10000/health", timeout=5) as r:
+                      data = json.loads(r.read().decode("utf-8"))
+                      assert r.status == 200 and data["status"] == "ok"
+                      assert data["os"]["rss_mb"] > 0 and data["os"]["faults"] > 0
+                      print("Container health OK:", data)
+                      break
+              except Exception:
+                  time.sleep(0.5)
+          else:
+              raise RuntimeError("Container failed /health check")
+          PY
