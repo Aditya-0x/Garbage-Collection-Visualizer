@@ -35,15 +35,17 @@
   <!-- ── Header ── -->
   <header class="app-header">
     <div class="header-top">
-      <div>
-        <h1>Garbage Collection Visualizer</h1>
-        <p>Visual demos of three GC strategies — powered by a C backend</p>
-        <div class="server-status" id="status-badge">
-          <span class="dot"></span>
-          <span id="status-text">Connecting to backend…</span>
+      <div class="header-brand">
+        <div class="header-title-row">
+          <h1>Garbage Collection Visualizer</h1>
+          <div class="server-status" id="status-badge">
+            <span class="dot"></span>
+            <span id="status-text">Connecting to backend…</span>
+          </div>
         </div>
+        <p>Visual demos of three GC strategies — powered by a C backend</p>
       </div>
-      <div class="os-monitor">
+      <div class="os-monitor" aria-label="C process telemetry">
         <div class="os-stat">
           <span class="os-stat-lbl">Process RAM</span>
           <span class="os-stat-val" id="os-ram">-- MB</span>
@@ -67,115 +69,133 @@
 
     <!-- ════════ REFERENCE COUNTING ════════ -->
     <div id="panel-rc" class="panel active">
-      <div class="info-bar">
-        <strong>Reference Counting</strong> — each object tracks how many pointers
-        point at it. When the count reaches <strong>0</strong> it is freed immediately.
-        Cycles keep the count above 0 forever — a permanent memory leak.
+      <div class="panel-grid">
+        <div class="panel-stage">
+          <div class="canvas-wrap"><canvas id="rc-canvas" height="260"></canvas></div>
+
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Live object</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Cycle / leaked</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--bg3)"></div>Freed slot</div>
+          </div>
+        </div>
+
+        <div class="panel-side">
+          <div class="info-bar">
+            <strong>Reference Counting</strong> — each object tracks how many pointers
+            point at it. When the count reaches <strong>0</strong> it is freed immediately.
+            Cycles keep the count above 0 forever — a permanent memory leak.
+          </div>
+
+          <div class="stat-row">
+            <div class="stat"><div class="stat-val" id="rc-live">—</div><div class="stat-lbl">Live</div></div>
+            <div class="stat"><div class="stat-val" id="rc-freed">—</div><div class="stat-lbl">Freed</div></div>
+            <div class="stat"><div class="stat-val" id="rc-leaked">—</div><div class="stat-lbl">Leaked</div></div>
+          </div>
+
+          <div class="controls">
+            <button class="btn primary" onclick="api('POST','/rc/alloc')">+ Allocate</button>
+            <button class="btn success" onclick="api('POST','/rc/addref')">+ Add reference</button>
+            <button class="btn danger"  onclick="api('POST','/rc/dropref')">− Drop reference</button>
+            <button class="btn warning" onclick="api('POST','/rc/cycle')">Create cycle</button>
+            <button class="btn"         onclick="api('POST','/rc/reset')">Reset</button>
+          </div>
+
+          <div class="log" id="rc-log"></div>
+        </div>
       </div>
-
-      <div class="stat-row">
-        <div class="stat"><div class="stat-val" id="rc-live">—</div><div class="stat-lbl">Live</div></div>
-        <div class="stat"><div class="stat-val" id="rc-freed">—</div><div class="stat-lbl">Freed</div></div>
-        <div class="stat"><div class="stat-val" id="rc-leaked">—</div><div class="stat-lbl">Leaked</div></div>
-      </div>
-
-      <div class="canvas-wrap"><canvas id="rc-canvas" height="260"></canvas></div>
-
-      <div class="legend">
-        <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Live object</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Cycle / leaked</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--bg3)"></div>Freed slot</div>
-      </div>
-
-      <div class="controls">
-        <button class="btn primary" onclick="api('POST','/rc/alloc')">+ Allocate</button>
-        <button class="btn success" onclick="api('POST','/rc/addref')">+ Add reference</button>
-        <button class="btn danger"  onclick="api('POST','/rc/dropref')">− Drop reference</button>
-        <button class="btn warning" onclick="api('POST','/rc/cycle')">Create cycle</button>
-        <button class="btn"         onclick="api('POST','/rc/reset')">Reset</button>
-      </div>
-
-      <div class="log" id="rc-log"></div>
     </div>
 
     <!-- ════════ MARK & SWEEP ════════ -->
     <div id="panel-ms" class="panel">
-      <div class="info-bar">
-        <strong>Mark &amp; Sweep</strong> — starting from <strong>roots</strong>,
-        every reachable object is marked BLACK. Then the heap is swept: anything
-        still WHITE is unreachable and freed. Cycles are collected correctly.
-        Click <em>GC Step</em> repeatedly to animate the algorithm one node at a time.
+      <div class="panel-grid">
+        <div class="panel-stage">
+          <div class="phase-row">
+            <span class="phase-pill" id="ms-ph-idle">Idle</span>
+            <span class="phase-pill" id="ms-ph-marking">Marking</span>
+            <span class="phase-pill" id="ms-ph-sweeping">Sweeping</span>
+          </div>
+
+          <div class="canvas-wrap"><canvas id="ms-canvas" height="300"></canvas></div>
+
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Root</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--txt2)"></div>Unvisited (white)</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Discovered (gray)</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Reachable (black)</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Freed</div>
+          </div>
+        </div>
+
+        <div class="panel-side">
+          <div class="info-bar">
+            <strong>Mark &amp; Sweep</strong> — starting from <strong>roots</strong>,
+            every reachable object is marked BLACK. Then the heap is swept: anything
+            still WHITE is unreachable and freed. Cycles are collected correctly.
+            Click <em>GC Step</em> repeatedly to animate the algorithm one node at a time.
+          </div>
+
+          <div class="controls">
+            <button class="btn primary" onclick="msStep()" id="ms-step-btn">GC Step ▶</button>
+            <button class="btn"         onclick="api('POST','/ms/alloc')">+ Allocate</button>
+            <button class="btn"         onclick="api('POST','/ms/connect')">+ Connect</button>
+            <button class="btn danger"  onclick="api('POST','/ms/disconnect')">Disconnect</button>
+            <button class="btn"         onclick="api('POST','/ms/reset')">Reset</button>
+          </div>
+
+          <div class="log" id="ms-log"></div>
+        </div>
       </div>
-
-      <div class="phase-row">
-        <span class="phase-pill" id="ms-ph-idle">Idle</span>
-        <span class="phase-pill" id="ms-ph-marking">Marking</span>
-        <span class="phase-pill" id="ms-ph-sweeping">Sweeping</span>
-      </div>
-
-      <div class="canvas-wrap"><canvas id="ms-canvas" height="300"></canvas></div>
-
-      <div class="legend">
-        <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Root</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--txt2)"></div>Unvisited (white)</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Discovered (gray)</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Reachable (black)</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Freed</div>
-      </div>
-
-      <div class="controls">
-        <button class="btn primary" onclick="msStep()" id="ms-step-btn">GC Step ▶</button>
-        <button class="btn"         onclick="api('POST','/ms/alloc')">+ Allocate</button>
-        <button class="btn"         onclick="api('POST','/ms/connect')">+ Connect</button>
-        <button class="btn danger"  onclick="api('POST','/ms/disconnect')">Disconnect</button>
-        <button class="btn"         onclick="api('POST','/ms/reset')">Reset</button>
-      </div>
-
-      <div class="log" id="ms-log"></div>
     </div>
 
     <!-- ════════ GENERATIONAL ════════ -->
     <div id="panel-gen" class="panel">
-      <div class="info-bar">
-        <strong>Generational Collection</strong> — new objects enter the
-        <strong>young gen</strong> (nursery). Most die quickly; those surviving
-        <strong>3 minor GCs</strong> are promoted to <strong>old gen</strong>.
-        Minor GC is cheap; major GC collects both generations.
-      </div>
+      <div class="panel-grid">
+        <div class="panel-stage">
+          <!-- chip-based generation view -->
+          <div class="gen-zones">
+            <div class="gen-zone">
+              <div class="gen-zone-label young">Young Generation (nursery)</div>
+              <div class="gen-objects" id="gen-young-chips"></div>
+            </div>
+            <div class="gen-zone">
+              <div class="gen-zone-label old">Old Generation (tenured)</div>
+              <div class="gen-objects" id="gen-old-chips"></div>
+            </div>
+          </div>
 
-      <div class="stat-row">
-        <div class="stat"><div class="stat-val" id="gen-young-stat">—</div><div class="stat-lbl">Young gen</div></div>
-        <div class="stat"><div class="stat-val" id="gen-old-stat">—</div><div class="stat-lbl">Old gen</div></div>
-        <div class="stat"><div class="stat-val" id="gen-major-stat">—</div><div class="stat-lbl">Major GCs</div></div>
-      </div>
-
-      <!-- chip-based generation view -->
-      <div class="gen-zones">
-        <div class="gen-zone">
-          <div class="gen-zone-label young">Young Generation (nursery)</div>
-          <div class="gen-objects" id="gen-young-chips"></div>
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Young age 0</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--teal)"></div>Young age 1–2</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Old gen</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Just promoted</div>
+          </div>
         </div>
-        <div class="gen-zone">
-          <div class="gen-zone-label old">Old Generation (tenured)</div>
-          <div class="gen-objects" id="gen-old-chips"></div>
+
+        <div class="panel-side">
+          <div class="info-bar">
+            <strong>Generational Collection</strong> — new objects enter the
+            <strong>young gen</strong> (nursery). Most die quickly; those surviving
+            <strong>3 minor GCs</strong> are promoted to <strong>old gen</strong>.
+            Minor GC is cheap; major GC collects both generations.
+          </div>
+
+          <div class="stat-row">
+            <div class="stat"><div class="stat-val" id="gen-young-stat">—</div><div class="stat-lbl">Young gen</div></div>
+            <div class="stat"><div class="stat-val" id="gen-old-stat">—</div><div class="stat-lbl">Old gen</div></div>
+            <div class="stat"><div class="stat-val" id="gen-major-stat">—</div><div class="stat-lbl">Major GCs</div></div>
+          </div>
+
+          <div class="controls">
+            <button class="btn primary" onclick="api('POST','/gen/alloc')">+ Allocate 3</button>
+            <button class="btn"         onclick="api('POST','/gen/minor')">Minor GC</button>
+            <button class="btn danger"  onclick="api('POST','/gen/major')">Major GC</button>
+            <button class="btn"         onclick="api('POST','/gen/reset')">Reset</button>
+          </div>
+
+          <div class="log" id="gen-log"></div>
         </div>
       </div>
-
-      <div class="legend">
-        <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Young age 0</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--teal)"></div>Young age 1–2</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Old gen</div>
-        <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Just promoted</div>
-      </div>
-
-      <div class="controls">
-        <button class="btn primary" onclick="api('POST','/gen/alloc')">+ Allocate 3</button>
-        <button class="btn"         onclick="api('POST','/gen/minor')">Minor GC</button>
-        <button class="btn danger"  onclick="api('POST','/gen/major')">Major GC</button>
-        <button class="btn"         onclick="api('POST','/gen/reset')">Reset</button>
-      </div>
-
-      <div class="log" id="gen-log"></div>
     </div>
 
     <!-- ════════ PERFORMANCE ════════ -->
@@ -186,17 +206,19 @@
         <strong>memory usage</strong> respond.
       </div>
 
-      <div class="slider-row">
-        <span>Allocation rate</span>
-        <input type="range" id="sl-rate" min="1" max="10" value="5"
-               oninput="updatePerf()" step="1">
-        <span class="slider-val" id="sv-rate">5</span>
-      </div>
-      <div class="slider-row">
-        <span>Object lifetime</span>
-        <input type="range" id="sl-life" min="1" max="10" value="4"
-               oninput="updatePerf()" step="1">
-        <span class="slider-val" id="sv-life">4</span>
+      <div class="sliders-wrap">
+        <div class="slider-row">
+          <span>Allocation rate</span>
+          <input type="range" id="sl-rate" min="1" max="10" value="5"
+                 oninput="updatePerf()" step="1">
+          <span class="slider-val" id="sv-rate">5</span>
+        </div>
+        <div class="slider-row">
+          <span>Object lifetime</span>
+          <input type="range" id="sl-life" min="1" max="10" value="4"
+                 oninput="updatePerf()" step="1">
+          <span class="slider-val" id="sv-life">4</span>
+        </div>
       </div>
 
       <div class="perf-grid" id="perf-grid"></div>
@@ -377,16 +399,20 @@ async function checkServer() {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   CANVAS HELPERS
+   CANVAS HELPERS (adaptive sizing, DPR-sharp, zero clipping)
    ═══════════════════════════════════════════════════════════ */
-function getCtx(id, h) {
+function getCtx(id, desiredH) {
   const c = document.getElementById(id);
-  const dpr = window.devicePixelRatio || 1;
-  const w = c.parentElement.clientWidth;
-  if (c.width !== w * dpr) {
-    c.width  = w * dpr;
-    c.height = h * dpr;
-    c.style.width  = w + 'px';
+  const wrap = c.parentElement;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(240, Math.round(wrap.clientWidth));
+  const h = Math.max(180, Math.round(desiredH));
+  const targetW = Math.round(w * dpr);
+  const targetH = Math.round(h * dpr);
+  if (c.width !== targetW || c.height !== targetH) {
+    c.width = targetW;
+    c.height = targetH;
+    c.style.width = w + 'px';
     c.style.height = h + 'px';
   }
   const ctx = c.getContext('2d');
@@ -400,15 +426,23 @@ const v  = name => cs().getPropertyValue(name).trim();
 function drawNode(ctx, x, y, r, label, fill, sub) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = fill; ctx.fill();
-  ctx.strokeStyle = v('--border2'); ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = v('--border2'); ctx.lineWidth = 1.25; ctx.stroke();
+  const mainPx = Math.max(9, Math.round(r * 0.45));
+  const subPx = Math.max(8, Math.round(r * 0.37));
+  const maxTextW = r * 1.66;
   ctx.fillStyle = '#fff';
-  ctx.font = `500 11px ${v('--font')}`;
+  ctx.font = `600 ${mainPx}px ${v('--font')}`;
+  const measuredMain = ctx.measureText(label).width;
+  if (measuredMain > maxTextW) {
+    const fitted = Math.max(8, Math.floor((mainPx * maxTextW) / measuredMain));
+    ctx.font = `600 ${fitted}px ${v('--font')}`;
+  }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, x, y - (sub ? 4 : 0));
+  ctx.fillText(label, x, y - (sub ? Math.round(r * 0.2) : 0));
   if (sub) {
-    ctx.font = `10px ${v('--font')}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.fillText(sub, x, y + 7);
+    ctx.font = `500 ${subPx}px ${v('--font')}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.84)';
+    ctx.fillText(sub, x, y + Math.round(r * 0.34));
   }
 }
 
@@ -427,6 +461,30 @@ function drawArrow(ctx, x1, y1, x2, y2, col, r) {
   ctx.closePath(); ctx.fillStyle = col; ctx.fill();
 }
 
+function computeGridLayout(count, w, preferredMinCols, preferredMaxCols, minH) {
+  const R = w < 360 ? 21 : w < 520 ? 23 : w >= 680 ? 27 : 24;
+  const gapX = w < 380 ? 16 : w < 560 ? 22 : 34;
+  const gapY = w < 380 ? 20 : w < 560 ? 26 : 36;
+  const padX = Math.max(20, R + 12);
+  const padY = Math.max(22, R + 14);
+  const minCellX = R * 2 + gapX;
+  const fitCols = Math.max(2, Math.floor((w - padX * 2 + gapX) / minCellX));
+  const cols = Math.max(
+    preferredMinCols,
+    Math.min(preferredMaxCols, fitCols, Math.max(1, count || 1))
+  );
+  const rows = Math.max(1, Math.ceil((count || 1) / cols));
+  const cellY = R * 2 + gapY;
+  const usableW = w - padX * 2;
+  const cellX = cols > 1 ? Math.min(minCellX + 46, usableW / cols) : usableW;
+  const totalGridW = cols * cellX;
+  const contentH = rows * R * 2 + (rows - 1) * gapY;
+  const h = Math.max(minH, Math.round(contentH + padY * 2));
+  const startX = (w - totalGridW) / 2 + cellX / 2;
+  const startY = (h - contentH) / 2 + R;
+  return { R, cols, cellX, cellY, startX, startY, h };
+}
+
 /* ═══════════════════════════════════════════════════════════
    REFERENCE COUNTING RENDER
    ═══════════════════════════════════════════════════════════ */
@@ -439,18 +497,20 @@ function renderRC(data) {
   document.getElementById('rc-freed').textContent  = data.freed;
   document.getElementById('rc-leaked').textContent = data.leaked;
 
-  const { ctx, w, h } = getCtx('rc-canvas', 260);
+  const canvas = document.getElementById('rc-canvas');
+  const wrapW = Math.max(240, Math.round(canvas.parentElement.clientWidth));
+  const objs = data.objects;
+  const desktopMinH = window.innerWidth >= 1024 ? Math.min(420, Math.max(290, Math.round(window.innerHeight * 0.48))) : 220;
+  const maxCols = wrapW < 420 ? 4 : wrapW < 640 ? 5 : 6;
+  const layout = computeGridLayout(objs.length, wrapW, 2, maxCols, desktopMinH);
+  const { ctx, w, h } = getCtx('rc-canvas', layout.h);
   ctx.clearRect(0, 0, w, h);
 
-  const objs = data.objects;
-  const cols = Math.max(1, Math.floor((w - 40) / 88));
-  const R = 22;
-
-  /* assign positions */
+  /* assign centered positions */
   const pos = objs.map((o, i) => ({
     ...o,
-    x: 44 + (i % cols) * 88,
-    y: 44 + Math.floor(i / cols) * 88
+    x: layout.startX + (i % layout.cols) * layout.cellX,
+    y: layout.startY + Math.floor(i / layout.cols) * layout.cellY
   }));
 
   /* draw edges */
@@ -458,23 +518,23 @@ function renderRC(data) {
     const a = pos.find(p => p.id === ref.from);
     const b = pos.find(p => p.id === ref.to);
     if (a && b && a.alive && b.alive)
-      drawArrow(ctx, a.x, a.y, b.x, b.y, v('--txt2'), R);
+      drawArrow(ctx, a.x, a.y, b.x, b.y, v('--txt2'), layout.R);
   });
 
   /* draw nodes */
   pos.forEach(o => {
     if (!o.alive) {
-      ctx.beginPath(); ctx.arc(o.x, o.y, R, 0, Math.PI*2);
+      ctx.beginPath(); ctx.arc(o.x, o.y, layout.R, 0, Math.PI*2);
       ctx.fillStyle = v('--bg3'); ctx.fill();
-      ctx.strokeStyle = v('--border'); ctx.lineWidth=1; ctx.stroke();
+      ctx.strokeStyle = v('--border'); ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = v('--txt2');
-      ctx.font = `10px ${v('--font')}`;
-      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.font = `${Math.max(8.5, Math.round(layout.R * 0.42))}px ${v('--font')}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('freed', o.x, o.y);
       return;
     }
     const fill = o.cycle ? v('--red') : v('--blue');
-    drawNode(ctx, o.x, o.y, R, o.name, fill, `rc=${o.rc}`);
+    drawNode(ctx, o.x, o.y, layout.R, o.name, fill, `rc=${o.rc}`);
   });
 
   renderLog('rc-log', data.log, tagRC);
@@ -519,16 +579,18 @@ function renderMS(data) {
   stepBtn.textContent = data.phase === 'idle' ? 'GC Step ▶ (start)' : 'GC Step ▶';
 
   const nodes = data.nodes;
-  const { ctx, w, h } = getCtx('ms-canvas', 300);
+  const canvas = document.getElementById('ms-canvas');
+  const wrapW = Math.max(240, Math.round(canvas.parentElement.clientWidth));
+  const desktopMinH = window.innerWidth >= 1024 ? Math.min(420, Math.max(290, Math.round(window.innerHeight * 0.48))) : 250;
+  const maxCols = wrapW < 380 ? 3 : wrapW < 560 ? 4 : wrapW >= 820 && nodes.length > 10 ? 6 : 5;
+  const layout = computeGridLayout(nodes.length, wrapW, 2, maxCols, desktopMinH);
+  const { ctx, w, h } = getCtx('ms-canvas', layout.h);
   ctx.clearRect(0, 0, w, h);
-
-  const cols = 5, R = 22;
-  const gw = (w - 80) / cols;
 
   const pos = nodes.map((n, i) => ({
     ...n,
-    x: 40 + (i % cols) * gw + gw/2,
-    y: 60 + Math.floor(i / cols) * 110,
+    x: layout.startX + (i % layout.cols) * layout.cellX,
+    y: layout.startY + Math.floor(i / layout.cols) * layout.cellY,
   }));
 
   /* edges */
@@ -536,24 +598,24 @@ function renderMS(data) {
     if (!n.alive) return;
     n.edges.forEach(eid => {
       const t = pos.find(p => p.id === eid);
-      if (t && t.alive) drawArrow(ctx, pos[i].x, pos[i].y, t.x, t.y, v('--txt2'), R);
+      if (t && t.alive) drawArrow(ctx, pos[i].x, pos[i].y, t.x, t.y, v('--txt2'), layout.R);
     });
   });
 
   /* nodes */
   pos.forEach(n => {
     if (!n.alive) {
-      ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI*2);
+      ctx.beginPath(); ctx.arc(n.x, n.y, layout.R, 0, Math.PI*2);
       ctx.fillStyle = v('--bg3'); ctx.fill();
-      ctx.strokeStyle = v('--border'); ctx.lineWidth=1; ctx.stroke();
+      ctx.strokeStyle = v('--border'); ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = v('--txt2');
-      ctx.font = `10px ${v('--font')}`;
-      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.font = `${Math.max(8.5, Math.round(layout.R * 0.42))}px ${v('--font')}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('freed', n.x, n.y);
       return;
     }
     const fill = n.is_root ? v('--blue') : (MS_COLORS[n.color] ? MS_COLORS[n.color]() : v('--txt2'));
-    const sz = n.is_root ? R + 3 : R;
+    const sz = n.is_root ? layout.R + 3 : layout.R;
     drawNode(ctx, n.x, n.y, sz, n.name, fill);
   });
 
@@ -678,10 +740,23 @@ function switchTab(t, el) {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   el.classList.add('active');
   document.getElementById('panel-' + t).classList.add('active');
-  /* refresh canvas after layout change */
+  if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  /* refresh canvas & log scroll after layout change */
   if (t === 'rc' && rcState) renderRC(rcState);
   if (t === 'ms' && msState) renderMS(msState);
   if (t === 'perf') updatePerf();
+  const logEl = document.getElementById(t + '-log');
+  if (logEl) logEl.scrollTop = logEl.scrollHeight;
+}
+
+let resizeRaf = 0;
+function scheduleCanvasRedraw() {
+  if (resizeRaf) cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0;
+    if (rcState && document.getElementById('panel-rc').classList.contains('active')) renderRC(rcState);
+    if (msState && document.getElementById('panel-ms').classList.contains('active')) renderMS(msState);
+  });
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -689,10 +764,13 @@ function switchTab(t, el) {
    ═══════════════════════════════════════════════════════════ */
 window.addEventListener('load', async () => {
   updatePerf();
-  window.addEventListener('resize', () => {
-    if (rcState) renderRC(rcState);
-    if (msState) renderMS(msState);
-  });
+  window.addEventListener('resize', scheduleCanvasRedraw);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(scheduleCanvasRedraw);
+    document.querySelectorAll('.canvas-wrap').forEach(el => ro.observe(el));
+  }
+  const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq && mq.addEventListener) mq.addEventListener('change', scheduleCanvasRedraw);
 
   const ok = await checkServer();
   if (!ok) return;
