@@ -3,20 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GC Visualizer</title>
+  <title>GC Visualizer — Memory Runtime Inspector</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-
-<div class="mesh-bg">
-  <div class="overlay"></div>
-  <div class="mesh-blob blob-1"></div>
-  <div class="mesh-blob blob-2"></div>
-  <div class="mesh-blob blob-3"></div>
-</div>
 
 <!-- ── Connection error overlay ── -->
 <div id="error-overlay">
@@ -25,66 +18,87 @@
     <p id="error-desc">Start the C backend first, then reload this page.</p>
     <pre id="error-cmd">gcc -Wall -O2 gc_server.c -o gc_server.exe -lws2_32 -lpsapi
 ./gc_server.exe</pre>
-    <button class="btn primary" style="margin-top:1rem;width:100%"
-            onclick="location.reload()">Retry</button>
+    <button class="btn primary" style="margin-top:0.9rem;width:100%"
+            onclick="location.reload()">Retry connection</button>
   </div>
 </div>
 
 <div class="app">
 
-  <!-- ── Header ── -->
+  <!-- ── Top Instrument Bar ── -->
   <header class="app-header">
     <div class="header-top">
       <div class="header-brand">
-        <div class="header-title-row">
-          <h1>Garbage Collection Visualizer</h1>
-          <div class="server-status" id="status-badge">
-            <span class="dot"></span>
-            <span id="status-text">Connecting to backend…</span>
-          </div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <rect x="1" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
+            <rect x="8" y="1" width="5" height="5" rx="1" fill="currentColor" opacity="0.3"/>
+            <rect x="1" y="8" width="5" height="5" rx="1" fill="currentColor"/>
+            <rect x="8" y="8" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3" stroke-dasharray="1.5 1.5"/>
+          </svg>
         </div>
-        <p>Visual demos of three GC strategies — powered by a C backend</p>
+        <div class="header-title-block">
+          <h1>GC Visualizer</h1>
+          <span class="header-sub">C runtime memory inspector</span>
+        </div>
       </div>
-      <div class="os-monitor" aria-label="C process telemetry">
-        <div class="os-stat">
-          <span class="os-stat-lbl">Process RAM</span>
-          <span class="os-stat-val" id="os-ram">-- MB</span>
+
+      <div class="header-right">
+        <div class="server-status" id="status-badge">
+          <span class="dot"></span>
+          <span id="status-text">Connecting…</span>
         </div>
-        <div class="os-stat">
-          <span class="os-stat-lbl">Page Faults</span>
-          <span class="os-stat-val" id="os-faults">--</span>
+        <span class="header-divider" aria-hidden="true"></span>
+        <div class="os-monitor" aria-label="C process telemetry">
+          <div class="os-stat">
+            <span class="os-stat-lbl">RSS</span>
+            <span class="os-stat-val" id="os-ram">-- MB</span>
+          </div>
+          <div class="os-stat">
+            <span class="os-stat-lbl">Faults</span>
+            <span class="os-stat-val" id="os-faults">--</span>
+          </div>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- ── Main card ── -->
+  <!-- ── Main Workbench ── -->
   <div class="card">
-    <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('rc',this)">Reference Counting</button>
-      <button class="tab-btn" onclick="switchTab('ms',this)">Mark &amp; Sweep</button>
-      <button class="tab-btn" onclick="switchTab('gen',this)">Generational</button>
-      <button class="tab-btn" onclick="switchTab('perf',this)">Performance</button>
-    </div>
+    <nav class="tabs" aria-label="Garbage collection strategies">
+      <button class="tab-btn active" onclick="switchTab('rc',this)"><span class="tab-idx">01</span>Reference Counting</button>
+      <button class="tab-btn" onclick="switchTab('ms',this)"><span class="tab-idx">02</span>Mark &amp; Sweep</button>
+      <button class="tab-btn" onclick="switchTab('gen',this)"><span class="tab-idx">03</span>Generational</button>
+      <button class="tab-btn" onclick="switchTab('perf',this)"><span class="tab-idx">04</span>Performance</button>
+    </nav>
 
-    <!-- ════════ REFERENCE COUNTING ════════ -->
+    <!-- ════════ 01 REFERENCE COUNTING ════════ -->
     <div id="panel-rc" class="panel active">
       <div class="panel-grid">
         <div class="panel-stage">
-          <div class="canvas-wrap"><canvas id="rc-canvas" height="260"></canvas></div>
+          <div class="stage-bar">
+            <span class="stage-title">Heap Object Graph</span>
+            <span class="stage-title" id="rc-graph-meta">0 slots</span>
+          </div>
 
-          <div class="legend">
-            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Live object</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Cycle / leaked</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--bg3)"></div>Freed slot</div>
+          <div class="canvas-wrap"><canvas id="rc-canvas" height="280"></canvas></div>
+
+          <div class="stage-foot">
+            <div class="legend">
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-blue)"></div>Live</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-red)"></div>Cycle / leaked</div>
+              <div class="legend-item"><div class="legend-dot is-ring"></div>Freed slot</div>
+            </div>
           </div>
         </div>
 
-        <div class="panel-side">
-          <div class="info-bar">
-            <strong>Reference Counting</strong> — each object tracks how many pointers
-            point at it. When the count reaches <strong>0</strong> it is freed immediately.
-            Cycles keep the count above 0 forever — a permanent memory leak.
+        <aside class="panel-side">
+          <div class="side-head">
+            <div class="side-kicker">Strategy</div>
+            <div class="info-bar">
+              Objects track incoming pointer counts and free immediately at <strong>rc=0</strong>.
+              Reference cycles keep counts positive forever — causing a permanent leak.
+            </div>
           </div>
 
           <div class="stat-row">
@@ -93,152 +107,194 @@
             <div class="stat"><div class="stat-val" id="rc-leaked">—</div><div class="stat-lbl">Leaked</div></div>
           </div>
 
-          <div class="controls">
-            <button class="btn primary" onclick="api('POST','/rc/alloc')">+ Allocate</button>
-            <button class="btn success" onclick="api('POST','/rc/addref')">+ Add reference</button>
-            <button class="btn danger"  onclick="api('POST','/rc/dropref')">− Drop reference</button>
-            <button class="btn warning" onclick="api('POST','/rc/cycle')">Create cycle</button>
-            <button class="btn"         onclick="api('POST','/rc/reset')">Reset</button>
+          <div class="side-actions">
+            <div class="side-kicker" style="margin-bottom:0.5rem">Operations</div>
+            <div class="controls">
+              <button class="btn primary is-full" onclick="api('POST','/rc/alloc')">+ Allocate object</button>
+              <button class="btn success" onclick="api('POST','/rc/addref')"><span class="btn-dot green"></span>Add ref</button>
+              <button class="btn danger"  onclick="api('POST','/rc/dropref')"><span class="btn-dot red"></span>Drop ref</button>
+              <button class="btn warning" onclick="api('POST','/rc/cycle')"><span class="btn-dot amber"></span>Create cycle</button>
+              <button class="btn ghost"   onclick="api('POST','/rc/reset')">Reset heap</button>
+            </div>
           </div>
 
-          <div class="log" id="rc-log"></div>
-        </div>
+          <div class="log-wrap">
+            <div class="log-head"><span>Event trace</span><span>stdout</span></div>
+            <div class="log" id="rc-log"></div>
+          </div>
+        </aside>
       </div>
     </div>
 
-    <!-- ════════ MARK & SWEEP ════════ -->
+    <!-- ════════ 02 MARK & SWEEP ════════ -->
     <div id="panel-ms" class="panel">
       <div class="panel-grid">
         <div class="panel-stage">
-          <div class="phase-row">
-            <span class="phase-pill" id="ms-ph-idle">Idle</span>
-            <span class="phase-pill" id="ms-ph-marking">Marking</span>
-            <span class="phase-pill" id="ms-ph-sweeping">Sweeping</span>
+          <div class="stage-bar">
+            <span class="stage-title">Reachability Graph</span>
+            <div class="phase-row" aria-label="Collector phase">
+              <span class="phase-pill" id="ms-ph-idle">Idle</span>
+              <span class="phase-pill" id="ms-ph-marking">Marking</span>
+              <span class="phase-pill" id="ms-ph-sweeping">Sweeping</span>
+            </div>
           </div>
 
           <div class="canvas-wrap"><canvas id="ms-canvas" height="300"></canvas></div>
 
-          <div class="legend">
-            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Root</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--txt2)"></div>Unvisited (white)</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Discovered (gray)</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Reachable (black)</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Freed</div>
+          <div class="stage-foot">
+            <div class="legend">
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-blue)"></div>Root</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--node-white-stroke)"></div>White</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-amber)"></div>Gray</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-green)"></div>Black</div>
+              <div class="legend-item"><div class="legend-dot is-ring"></div>Freed</div>
+            </div>
           </div>
         </div>
 
-        <div class="panel-side">
-          <div class="info-bar">
-            <strong>Mark &amp; Sweep</strong> — starting from <strong>roots</strong>,
-            every reachable object is marked BLACK. Then the heap is swept: anything
-            still WHITE is unreachable and freed. Cycles are collected correctly.
-            Click <em>GC Step</em> repeatedly to animate the algorithm one node at a time.
+        <aside class="panel-side">
+          <div class="side-head">
+            <div class="side-kicker">Strategy</div>
+            <div class="info-bar">
+              Tri-color tracing from <strong>roots</strong>: reachable nodes turn
+              <strong>gray → black</strong>; anything still <strong>white</strong> is swept.
+              Cycles are collected safely.
+            </div>
           </div>
 
-          <div class="controls">
-            <button class="btn primary" onclick="msStep()" id="ms-step-btn">GC Step ▶</button>
-            <button class="btn"         onclick="api('POST','/ms/alloc')">+ Allocate</button>
-            <button class="btn"         onclick="api('POST','/ms/connect')">+ Connect</button>
-            <button class="btn danger"  onclick="api('POST','/ms/disconnect')">Disconnect</button>
-            <button class="btn"         onclick="api('POST','/ms/reset')">Reset</button>
+          <div class="side-actions">
+            <div class="side-kicker" style="margin-bottom:0.5rem">Operations</div>
+            <div class="controls">
+              <button class="btn primary is-full" onclick="msStep()" id="ms-step-btn">Step collector →</button>
+              <button class="btn"        onclick="api('POST','/ms/alloc')">+ Allocate</button>
+              <button class="btn"        onclick="api('POST','/ms/connect')">+ Connect</button>
+              <button class="btn danger" onclick="api('POST','/ms/disconnect')"><span class="btn-dot red"></span>Disconnect</button>
+              <button class="btn ghost"  onclick="api('POST','/ms/reset')">Reset heap</button>
+            </div>
           </div>
 
-          <div class="log" id="ms-log"></div>
-        </div>
+          <div class="log-wrap">
+            <div class="log-head"><span>Event trace</span><span>stdout</span></div>
+            <div class="log" id="ms-log"></div>
+          </div>
+        </aside>
       </div>
     </div>
 
-    <!-- ════════ GENERATIONAL ════════ -->
+    <!-- ════════ 03 GENERATIONAL ════════ -->
     <div id="panel-gen" class="panel">
       <div class="panel-grid">
         <div class="panel-stage">
-          <!-- chip-based generation view -->
+          <div class="stage-bar">
+            <span class="stage-title">Heap Generations</span>
+            <span class="stage-title">Promote threshold: age 3</span>
+          </div>
+
           <div class="gen-zones">
             <div class="gen-zone">
-              <div class="gen-zone-label young">Young Generation (nursery)</div>
+              <div class="gen-zone-head">
+                <div class="gen-zone-label young"><span class="zdot"></span>Young Generation — Nursery</div>
+                <span class="gen-zone-meta" id="gen-young-meta">0 objs</span>
+              </div>
               <div class="gen-objects" id="gen-young-chips"></div>
             </div>
             <div class="gen-zone">
-              <div class="gen-zone-label old">Old Generation (tenured)</div>
+              <div class="gen-zone-head">
+                <div class="gen-zone-label old"><span class="zdot"></span>Old Generation — Tenured</div>
+                <span class="gen-zone-meta" id="gen-old-meta">0 objs</span>
+              </div>
               <div class="gen-objects" id="gen-old-chips"></div>
             </div>
           </div>
 
-          <div class="legend">
-            <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Young age 0</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--teal)"></div>Young age 1–2</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>Old gen</div>
-            <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Just promoted</div>
+          <div class="stage-foot">
+            <div class="legend">
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-amber)"></div>Age 0</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-teal)"></div>Age 1</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-green)"></div>Age 2 / promoted</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--sig-blue)"></div>Tenured</div>
+            </div>
           </div>
         </div>
 
-        <div class="panel-side">
-          <div class="info-bar">
-            <strong>Generational Collection</strong> — new objects enter the
-            <strong>young gen</strong> (nursery). Most die quickly; those surviving
-            <strong>3 minor GCs</strong> are promoted to <strong>old gen</strong>.
-            Minor GC is cheap; major GC collects both generations.
+        <aside class="panel-side">
+          <div class="side-head">
+            <div class="side-kicker">Strategy</div>
+            <div class="info-bar">
+              New objects land in the <strong>nursery</strong>. Survivors after
+              <strong>3 minor GCs</strong> promote to <strong>old gen</strong>.
+              Major GC sweeps both regions.
+            </div>
           </div>
 
           <div class="stat-row">
-            <div class="stat"><div class="stat-val" id="gen-young-stat">—</div><div class="stat-lbl">Young gen</div></div>
-            <div class="stat"><div class="stat-val" id="gen-old-stat">—</div><div class="stat-lbl">Old gen</div></div>
+            <div class="stat"><div class="stat-val" id="gen-young-stat">—</div><div class="stat-lbl">Young</div></div>
+            <div class="stat"><div class="stat-val" id="gen-old-stat">—</div><div class="stat-lbl">Old</div></div>
             <div class="stat"><div class="stat-val" id="gen-major-stat">—</div><div class="stat-lbl">Major GCs</div></div>
           </div>
 
-          <div class="controls">
-            <button class="btn primary" onclick="api('POST','/gen/alloc')">+ Allocate 3</button>
-            <button class="btn"         onclick="api('POST','/gen/minor')">Minor GC</button>
-            <button class="btn danger"  onclick="api('POST','/gen/major')">Major GC</button>
-            <button class="btn"         onclick="api('POST','/gen/reset')">Reset</button>
+          <div class="side-actions">
+            <div class="side-kicker" style="margin-bottom:0.5rem">Operations</div>
+            <div class="controls">
+              <button class="btn primary is-full" onclick="api('POST','/gen/alloc')">+ Allocate 3 objects</button>
+              <button class="btn"        onclick="api('POST','/gen/minor')">Minor GC</button>
+              <button class="btn danger" onclick="api('POST','/gen/major')"><span class="btn-dot red"></span>Major GC</button>
+              <button class="btn ghost is-full" onclick="api('POST','/gen/reset')">Reset heap</button>
+            </div>
           </div>
 
-          <div class="log" id="gen-log"></div>
-        </div>
+          <div class="log-wrap">
+            <div class="log-head"><span>Event trace</span><span>stdout</span></div>
+            <div class="log" id="gen-log"></div>
+          </div>
+        </aside>
       </div>
     </div>
 
-    <!-- ════════ PERFORMANCE ════════ -->
+    <!-- ════════ 04 PERFORMANCE ════════ -->
     <div id="panel-perf" class="panel">
-      <div class="info-bar">
-        Adjust the workload sliders to see how each strategy's
-        <strong>latency</strong>, <strong>throughput</strong>, and
-        <strong>memory usage</strong> respond.
-      </div>
+      <div class="perf-shell">
+        <div class="perf-toolbar">
+          <div class="info-bar">
+            Heuristic trade-off model comparing <strong>latency</strong>, <strong>throughput</strong>,
+            and <strong>memory pressure</strong> across workload profiles.
+          </div>
 
-      <div class="sliders-wrap">
-        <div class="slider-row">
-          <span>Allocation rate</span>
-          <input type="range" id="sl-rate" min="1" max="10" value="5"
-                 oninput="updatePerf()" step="1">
-          <span class="slider-val" id="sv-rate">5</span>
+          <div class="sliders-wrap">
+            <label class="slider-row">
+              <span>Alloc rate</span>
+              <input type="range" id="sl-rate" min="1" max="10" value="5" oninput="updatePerf()" step="1">
+              <span class="slider-val" id="sv-rate">5</span>
+            </label>
+            <label class="slider-row">
+              <span>Lifetime</span>
+              <input type="range" id="sl-life" min="1" max="10" value="4" oninput="updatePerf()" step="1">
+              <span class="slider-val" id="sv-life">4</span>
+            </label>
+          </div>
         </div>
-        <div class="slider-row">
-          <span>Object lifetime</span>
-          <input type="range" id="sl-life" min="1" max="10" value="4"
-                 oninput="updatePerf()" step="1">
-          <span class="slider-val" id="sv-life">4</span>
-        </div>
-      </div>
 
-      <div class="perf-grid" id="perf-grid"></div>
+        <div class="perf-grid" id="perf-grid"></div>
 
-      <div class="section-lbl">When to use each strategy</div>
-      <div class="when-grid">
-        <div class="when-card">
-          <strong>Reference Counting</strong>
-          Swift ARC, C++ shared_ptr, Python CPython. Immediate reclaim,
-          zero pause. Fails on cycles unless augmented with a cycle detector.
-        </div>
-        <div class="when-card">
-          <strong>Mark &amp; Sweep</strong>
-          Ruby MRI, OCaml, early JVMs. Handles cycles. Stop-the-world
-          pause during collection proportional to live set size.
-        </div>
-        <div class="when-card">
-          <strong>Generational</strong>
-          JVM G1/ZGC, .NET CLR, V8, Go. Best throughput for typical
-          workloads. Minor GC stays fast; major GC is rare.
+        <div class="when-section">
+          <div class="section-lbl">Production runtimes &amp; trade-offs</div>
+          <div class="when-grid">
+            <div class="when-card">
+              <strong>Reference Counting</strong>
+              <span class="when-runtimes">Swift ARC · C++ shared_ptr · CPython</span>
+              Deterministic reclaim with zero STW pause. Requires cycle detection to avoid leaks.
+            </div>
+            <div class="when-card">
+              <strong>Mark &amp; Sweep</strong>
+              <span class="when-runtimes">Ruby MRI · OCaml · early JVMs</span>
+              Handles cyclic graphs cleanly. Pause time scales with reachable live set size.
+            </div>
+            <div class="when-card">
+              <strong>Generational</strong>
+              <span class="when-runtimes">JVM G1/ZGC · .NET CLR · V8 · Go</span>
+              Highest throughput for typical allocation churn; minor collections stay short.
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -297,35 +353,29 @@ let lastFaults = null;
 
 function flashVal(el, cls) {
   el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), 400);
+  setTimeout(() => el.classList.remove(cls), 360);
 }
 
 function dispatch(path, data) {
   if (data.os) {
     const ramEl = document.getElementById('os-ram');
     const fltEl = document.getElementById('os-faults');
-    
-    // Animate RAM if changed
     if (lastRam !== null) {
       if (data.os.rss_mb > lastRam) flashVal(ramEl, 'flash-up');
       else if (data.os.rss_mb < lastRam) flashVal(ramEl, 'flash-dn');
     }
-    
-    // Animate Faults if changed
     if (lastFaults !== null && data.os.faults > lastFaults) {
       flashVal(fltEl, 'flash-up');
     }
-    
     ramEl.textContent = data.os.rss_mb + ' MB';
-    fltEl.textContent = data.os.faults;
-    
+    fltEl.textContent = Number(data.os.faults).toLocaleString('en-US');
     lastRam = data.os.rss_mb;
     lastFaults = data.os.faults;
   }
 
   if (path.startsWith('/rc') || path.startsWith('/state/rc')) renderRC(data);
   if (path.startsWith('/ms') || path.startsWith('/state/ms')) renderMS(data);
-  if (path.startsWith('/gen')|| path.startsWith('/state/gen'))renderGen(data);
+  if (path.startsWith('/gen') || path.startsWith('/state/gen')) renderGen(data);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -352,7 +402,7 @@ function showConnectionError() {
     cmd.textContent   = 'gcc -Wall -O2 gc_server.c -o gc_server.exe -lws2_32 -lpsapi\n./gc_server.exe';
   } else {
     title.textContent = 'Backend unreachable';
-    desc.textContent  = 'The hosted C backend on Render did not respond (it may still be waking up from sleep, or the URL needs updating). Wait a moment and retry.';
+    desc.textContent  = 'The hosted C backend on Render did not respond (it may still be waking from sleep). Wait a moment and retry.';
     cmd.textContent   = API;
   }
   document.getElementById('error-overlay').classList.add('visible');
@@ -371,8 +421,8 @@ async function checkServer() {
       badge.className = 'server-status waking';
       const elapsed = Math.floor((Date.now() - startedAt) / 1000);
       txt.textContent = elapsed < 3
-        ? 'Connecting to C backend on Render…'
-        : `Waking up C backend on Render… (${elapsed}s, cold start ~30–60s)`;
+        ? 'Connecting to Render…'
+        : `Waking Render… ${elapsed}s`;
     }
 
     try {
@@ -380,16 +430,14 @@ async function checkServer() {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       badge.className = 'server-status connected';
-      txt.textContent = IS_LOCAL
-        ? 'Backend connected (localhost:8080)'
-        : 'Backend connected (Render)';
+      txt.textContent = IS_LOCAL ? 'localhost:8080' : 'Render · online';
       dispatch('/health', data);
       return true;
     } catch {
       const elapsed = Date.now() - startedAt;
       if (IS_LOCAL || elapsed >= maxWaitMs) {
         badge.className = 'server-status error';
-        txt.textContent = 'Backend not reachable';
+        txt.textContent = 'Offline';
         showConnectionError();
         return false;
       }
@@ -399,14 +447,14 @@ async function checkServer() {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   CANVAS HELPERS (adaptive sizing, DPR-sharp, zero clipping)
+   CANVAS HELPERS — Instrument-style memory nodes
    ═══════════════════════════════════════════════════════════ */
 function getCtx(id, desiredH) {
   const c = document.getElementById(id);
   const wrap = c.parentElement;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.max(240, Math.round(wrap.clientWidth));
-  const h = Math.max(180, Math.round(desiredH));
+  const h = Math.max(200, Math.round(desiredH));
   const targetW = Math.round(w * dpr);
   const targetH = Math.round(h * dpr);
   if (c.width !== targetW || c.height !== targetH) {
@@ -423,50 +471,149 @@ function getCtx(id, desiredH) {
 const cs = () => getComputedStyle(document.documentElement);
 const v  = name => cs().getPropertyValue(name).trim();
 
-function drawNode(ctx, x, y, r, label, fill, sub) {
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = fill; ctx.fill();
-  ctx.strokeStyle = v('--border2'); ctx.lineWidth = 1.25; ctx.stroke();
-  const mainPx = Math.max(9, Math.round(r * 0.45));
-  const subPx = Math.max(8, Math.round(r * 0.37));
-  const maxTextW = r * 1.66;
-  ctx.fillStyle = '#fff';
-  ctx.font = `600 ${mainPx}px ${v('--font')}`;
-  const measuredMain = ctx.measureText(label).width;
-  if (measuredMain > maxTextW) {
-    const fitted = Math.max(8, Math.floor((mainPx * maxTextW) / measuredMain));
-    ctx.font = `600 ${fitted}px ${v('--font')}`;
+function drawObjectNode(ctx, x, y, r, label, opts) {
+  const { stroke, tint, sub, isRoot, isCycle } = opts;
+
+  // Subtle warning dashed ring for cycles / double ring for roots
+  if (isCycle) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r + 5, 0, Math.PI * 2);
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = stroke;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+  } else if (isRoot) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r + 5, 0, Math.PI * 2);
+    ctx.strokeStyle = stroke;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  // Opaque matte node body
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = v('--node-bg');
+  ctx.fill();
+
+  // Soft semantic wash
+  if (tint) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = tint;
+    ctx.fill();
+  }
+
+  // Crisp stroke
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = isRoot ? 2 : 1.5;
+  ctx.stroke();
+
+  // Monospace identifier auto-fitted inside circle
+  const mono = v('--mono');
+  const maxTextW = r * 1.62;
+  const basePx = Math.max(9, Math.round(r * 0.41));
+  ctx.fillStyle = v('--node-txt');
+  ctx.font = `600 ${basePx}px ${mono}`;
+  const mw = ctx.measureText(label).width;
+  if (mw > maxTextW) {
+    const fitted = Math.max(8, Math.floor((basePx * maxTextW) / mw));
+    ctx.font = `600 ${fitted}px ${mono}`;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillText(label, x, y - (sub ? Math.round(r * 0.2) : 0));
+
   if (sub) {
-    ctx.font = `500 ${subPx}px ${v('--font')}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.84)';
+    const subPx = Math.max(8, Math.round(r * 0.34));
+    ctx.font = `500 ${subPx}px ${mono}`;
+    ctx.fillStyle = isCycle ? stroke : v('--node-sub');
     ctx.fillText(sub, x, y + Math.round(r * 0.34));
   }
 }
 
-function drawArrow(ctx, x1, y1, x2, y2, col, r) {
-  const dx = x2-x1, dy = y2-y1, len = Math.sqrt(dx*dx+dy*dy);
+function drawFreedNode(ctx, x, y, r) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = v('--node-freed-bg');
+  ctx.fill();
+  ctx.setLineDash([3, 3]);
+  ctx.strokeStyle = v('--node-freed-stroke');
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = v('--txt-3');
+  ctx.font = `500 ${Math.max(8, Math.round(r * 0.34))}px ${v('--mono')}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('freed', x, y);
+}
+
+function drawArrow(ctx, x1, y1, x2, y2, col, r, curveOffset) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
   if (len < 1) return;
-  const ux = dx/len, uy = dy/len;
-  const sx = x1+ux*r, sy = y1+uy*r, ex = x2-ux*(r+5), ey = y2-uy*(r+5);
-  ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(ex,ey);
-  ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
-  const a = Math.atan2(ey-sy, ex-sx);
+  const ux = dx / len, uy = dy / len;
+  const padStart = r + 2;
+  const padEnd = r + 4;
+
+  let sx = x1 + ux * padStart, sy = y1 + uy * padStart;
+  let ex = x2 - ux * padEnd, ey = y2 - uy * padEnd;
+
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
+  ctx.lineWidth = 1.3;
+
+  let angle;
+  if (curveOffset) {
+    const nx = -uy, ny = ux;
+    const cx = (x1 + x2) / 2 + nx * curveOffset;
+    const cy = (y1 + y2) / 2 + ny * curveOffset;
+    const sdx = cx - x1, sdy = cy - y1, sl = Math.hypot(sdx, sdy) || 1;
+    const edx = x2 - cx, edy = y2 - cy, el = Math.hypot(edx, edy) || 1;
+    sx = x1 + (sdx / sl) * padStart;
+    sy = y1 + (sdy / sl) * padStart;
+    ex = x2 - (edx / el) * padEnd;
+    ey = y2 - (edy / el) * padEnd;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(cx, cy, ex, ey);
+    ctx.stroke();
+    angle = Math.atan2(ey - cy, ex - cx);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    angle = Math.atan2(ey - sy, ex - sx);
+  }
+
   ctx.beginPath();
   ctx.moveTo(ex, ey);
-  ctx.lineTo(ex - 8*Math.cos(a-.4), ey - 8*Math.sin(a-.4));
-  ctx.lineTo(ex - 8*Math.cos(a+.4), ey - 8*Math.sin(a+.4));
-  ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+  ctx.lineTo(ex - 7 * Math.cos(angle - 0.42), ey - 7 * Math.sin(angle - 0.42));
+  ctx.lineTo(ex - 7 * Math.cos(angle + 0.42), ey - 7 * Math.sin(angle + 0.42));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function computeGridLayout(count, w, preferredMinCols, preferredMaxCols, minH) {
-  const R = w < 360 ? 21 : w < 520 ? 23 : w >= 680 ? 27 : 24;
-  const gapX = w < 380 ? 16 : w < 560 ? 22 : 34;
-  const gapY = w < 380 ? 20 : w < 560 ? 26 : 36;
-  const padX = Math.max(20, R + 12);
-  const padY = Math.max(22, R + 14);
+  const R = w < 420 ? 22 : w < 580 ? 25 : w >= 720 ? 30 : 27;
+  const gapX = w < 420 ? 24 : w < 580 ? 30 : 44;
+  const gapY = w < 420 ? 26 : w < 580 ? 32 : 46;
+  const padX = Math.max(22, R + 16);
+  const padY = Math.max(24, R + 18);
   const minCellX = R * 2 + gapX;
   const fitCols = Math.max(2, Math.floor((w - padX * 2 + gapX) / minCellX));
   const cols = Math.max(
@@ -476,7 +623,7 @@ function computeGridLayout(count, w, preferredMinCols, preferredMaxCols, minH) {
   const rows = Math.max(1, Math.ceil((count || 1) / cols));
   const cellY = R * 2 + gapY;
   const usableW = w - padX * 2;
-  const cellX = cols > 1 ? Math.min(minCellX + 46, usableW / cols) : usableW;
+  const cellX = cols > 1 ? Math.min(minCellX + 56, usableW / cols) : usableW;
   const totalGridW = cols * cellX;
   const contentH = rows * R * 2 + (rows - 1) * gapY;
   const h = Math.max(minH, Math.round(contentH + padY * 2));
@@ -485,56 +632,66 @@ function computeGridLayout(count, w, preferredMinCols, preferredMaxCols, minH) {
   return { R, cols, cellX, cellY, startX, startY, h };
 }
 
+function desktopStageHeight(wrap) {
+  if (window.innerWidth < 1024) return 260;
+  const avail = wrap.clientHeight;
+  return avail > 180 ? avail : Math.max(320, window.innerHeight - 200);
+}
+
 /* ═══════════════════════════════════════════════════════════
-   REFERENCE COUNTING RENDER
+   01 REFERENCE COUNTING RENDER
    ═══════════════════════════════════════════════════════════ */
 let rcState = null;
 
 function renderRC(data) {
   rcState = data;
-  const live   = data.objects.filter(o => o.alive).length;
+  const live = data.objects.filter(o => o.alive).length;
   document.getElementById('rc-live').textContent   = live;
   document.getElementById('rc-freed').textContent  = data.freed;
   document.getElementById('rc-leaked').textContent = data.leaked;
+  document.getElementById('rc-graph-meta').textContent = `${data.objects.length} slots`;
 
   const canvas = document.getElementById('rc-canvas');
-  const wrapW = Math.max(240, Math.round(canvas.parentElement.clientWidth));
+  const wrap = canvas.parentElement;
+  const wrapW = Math.max(240, Math.round(wrap.clientWidth));
   const objs = data.objects;
-  const desktopMinH = window.innerWidth >= 1024 ? Math.min(420, Math.max(290, Math.round(window.innerHeight * 0.48))) : 220;
-  const maxCols = wrapW < 420 ? 4 : wrapW < 640 ? 5 : 6;
-  const layout = computeGridLayout(objs.length, wrapW, 2, maxCols, desktopMinH);
+  const maxCols = wrapW < 420 ? 3 : wrapW < 640 ? 4 : 6;
+  const layout = computeGridLayout(objs.length, wrapW, 2, maxCols, desktopStageHeight(wrap));
   const { ctx, w, h } = getCtx('rc-canvas', layout.h);
   ctx.clearRect(0, 0, w, h);
 
-  /* assign centered positions */
   const pos = objs.map((o, i) => ({
     ...o,
     x: layout.startX + (i % layout.cols) * layout.cellX,
     y: layout.startY + Math.floor(i / layout.cols) * layout.cellY
   }));
 
-  /* draw edges */
+  // Draw edges; curve bidirectional pairs slightly so both arrows are legible
   data.refs.forEach(ref => {
     const a = pos.find(p => p.id === ref.from);
     const b = pos.find(p => p.id === ref.to);
-    if (a && b && a.alive && b.alive)
-      drawArrow(ctx, a.x, a.y, b.x, b.y, v('--txt2'), layout.R);
+    if (!a || !b || !a.alive || !b.alive) return;
+    const isBi = data.refs.some(r2 => r2.from === ref.to && r2.to === ref.from);
+    const isCycleEdge = a.cycle && b.cycle;
+    drawArrow(
+      ctx, a.x, a.y, b.x, b.y,
+      isCycleEdge ? v('--node-edge-cycle') : v('--node-edge'),
+      layout.R,
+      isBi ? 14 : 0
+    );
   });
 
-  /* draw nodes */
   pos.forEach(o => {
     if (!o.alive) {
-      ctx.beginPath(); ctx.arc(o.x, o.y, layout.R, 0, Math.PI*2);
-      ctx.fillStyle = v('--bg3'); ctx.fill();
-      ctx.strokeStyle = v('--border'); ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = v('--txt2');
-      ctx.font = `${Math.max(8.5, Math.round(layout.R * 0.42))}px ${v('--font')}`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('freed', o.x, o.y);
+      drawFreedNode(ctx, o.x, o.y, layout.R);
       return;
     }
-    const fill = o.cycle ? v('--red') : v('--blue');
-    drawNode(ctx, o.x, o.y, layout.R, o.name, fill, `rc=${o.rc}`);
+    drawObjectNode(ctx, o.x, o.y, layout.R, o.name, {
+      stroke: o.cycle ? v('--sig-red') : v('--sig-blue'),
+      tint: o.cycle ? v('--sig-red-soft') : v('--sig-blue-soft'),
+      sub: `rc=${o.rc}`,
+      isCycle: o.cycle,
+    });
   });
 
   renderLog('rc-log', data.log, tagRC);
@@ -551,7 +708,7 @@ function tagRC(msg) {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   MARK & SWEEP RENDER
+   02 MARK & SWEEP RENDER
    ═══════════════════════════════════════════════════════════ */
 let msState = null;
 
@@ -559,31 +716,28 @@ async function msStep() {
   await api('POST', '/ms/gc/step');
 }
 
-const MS_COLORS = {
-  white: () => v('--txt2'),
-  gray:  () => v('--amber'),
-  black: () => v('--green'),
+const MS_THEME = {
+  white: () => ({ stroke: v('--node-white-stroke'), tint: null }),
+  gray:  () => ({ stroke: v('--sig-amber'), tint: v('--sig-amber-soft') }),
+  black: () => ({ stroke: v('--sig-green'), tint: v('--sig-green-soft') }),
 };
 
 function renderMS(data) {
   msState = data;
 
-  /* phase pills */
-  ['idle','marking','sweeping'].forEach(ph => {
-    const el = document.getElementById('ms-ph-' + ph);
-    el.classList.toggle('active', data.phase === ph);
+  ['idle', 'marking', 'sweeping'].forEach(ph => {
+    document.getElementById('ms-ph-' + ph).classList.toggle('active', data.phase === ph);
   });
 
-  /* step button label */
   const stepBtn = document.getElementById('ms-step-btn');
-  stepBtn.textContent = data.phase === 'idle' ? 'GC Step ▶ (start)' : 'GC Step ▶';
+  stepBtn.textContent = data.phase === 'idle' ? 'Start mark-sweep →' : 'Next step →';
 
   const nodes = data.nodes;
   const canvas = document.getElementById('ms-canvas');
-  const wrapW = Math.max(240, Math.round(canvas.parentElement.clientWidth));
-  const desktopMinH = window.innerWidth >= 1024 ? Math.min(420, Math.max(290, Math.round(window.innerHeight * 0.48))) : 250;
-  const maxCols = wrapW < 380 ? 3 : wrapW < 560 ? 4 : wrapW >= 820 && nodes.length > 10 ? 6 : 5;
-  const layout = computeGridLayout(nodes.length, wrapW, 2, maxCols, desktopMinH);
+  const wrap = canvas.parentElement;
+  const wrapW = Math.max(240, Math.round(wrap.clientWidth));
+  const maxCols = wrapW < 440 ? 3 : wrapW < 600 ? 4 : wrapW >= 820 && nodes.length > 10 ? 6 : 5;
+  const layout = computeGridLayout(nodes.length, wrapW, 2, maxCols, desktopStageHeight(wrap));
   const { ctx, w, h } = getCtx('ms-canvas', layout.h);
   ctx.clearRect(0, 0, w, h);
 
@@ -593,30 +747,28 @@ function renderMS(data) {
     y: layout.startY + Math.floor(i / layout.cols) * layout.cellY,
   }));
 
-  /* edges */
   nodes.forEach((n, i) => {
     if (!n.alive) return;
     n.edges.forEach(eid => {
       const t = pos.find(p => p.id === eid);
-      if (t && t.alive) drawArrow(ctx, pos[i].x, pos[i].y, t.x, t.y, v('--txt2'), layout.R);
+      if (t && t.alive) drawArrow(ctx, pos[i].x, pos[i].y, t.x, t.y, v('--node-edge'), layout.R, 0);
     });
   });
 
-  /* nodes */
   pos.forEach(n => {
     if (!n.alive) {
-      ctx.beginPath(); ctx.arc(n.x, n.y, layout.R, 0, Math.PI*2);
-      ctx.fillStyle = v('--bg3'); ctx.fill();
-      ctx.strokeStyle = v('--border'); ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = v('--txt2');
-      ctx.font = `${Math.max(8.5, Math.round(layout.R * 0.42))}px ${v('--font')}`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('freed', n.x, n.y);
+      drawFreedNode(ctx, n.x, n.y, layout.R);
       return;
     }
-    const fill = n.is_root ? v('--blue') : (MS_COLORS[n.color] ? MS_COLORS[n.color]() : v('--txt2'));
-    const sz = n.is_root ? layout.R + 3 : layout.R;
-    drawNode(ctx, n.x, n.y, sz, n.name, fill);
+    const style = n.is_root
+      ? { stroke: v('--sig-blue'), tint: v('--sig-blue-soft') }
+      : (MS_THEME[n.color] ? MS_THEME[n.color]() : MS_THEME.white());
+    drawObjectNode(ctx, n.x, n.y, layout.R, n.name, {
+      stroke: style.stroke,
+      tint: style.tint,
+      sub: n.is_root ? 'root' : (n.color === 'white' ? null : n.color),
+      isRoot: n.is_root,
+    });
   });
 
   renderLog('ms-log', data.log, tagMS);
@@ -632,38 +784,44 @@ function tagMS(msg) {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   GENERATIONAL RENDER
+   03 GENERATIONAL RENDER
    ═══════════════════════════════════════════════════════════ */
+function makeAgePips(age, tenured) {
+  if (tenured) return '<span class="age-pips">tenured</span>';
+  const filled = Math.min(3, Math.max(0, age));
+  return `<span class="age-pips" aria-hidden="true">${[0, 1, 2].map(i => `<span class="age-pip${i < filled ? ' on' : ''}"></span>`).join('')}</span>`;
+}
+
 function renderGen(data) {
   document.getElementById('gen-young-stat').textContent = data.young.length;
   document.getElementById('gen-old-stat').textContent   = data.old.length;
   document.getElementById('gen-major-stat').textContent = data.major_count;
+  document.getElementById('gen-young-meta').textContent = `${data.young.length} ${data.young.length === 1 ? 'obj' : 'objs'}`;
+  document.getElementById('gen-old-meta').textContent   = `${data.old.length} ${data.old.length === 1 ? 'obj' : 'objs'}`;
 
-  /* young chips */
   const yc = document.getElementById('gen-young-chips');
   yc.innerHTML = '';
   data.young.forEach(o => {
     const chip = document.createElement('div');
     const ageCls = o.age === 0 ? 'young-0' : o.age === 1 ? 'young-1' : 'young-2';
     chip.className = `obj-chip ${ageCls}`;
-    chip.innerHTML = `<span>${o.name}</span><span>a=${o.age}</span>`;
+    chip.innerHTML = `<span class="obj-chip-name">${escHtml(o.name)}</span><span class="obj-chip-meta"><span>a=${o.age}</span>${makeAgePips(o.age, false)}</span>`;
     yc.appendChild(chip);
   });
   if (data.young.length === 0) {
-    yc.innerHTML = '<span style="font-size:12px;color:var(--txt2)">empty</span>';
+    yc.innerHTML = '<span class="gen-empty">no live objects in nursery</span>';
   }
 
-  /* old chips */
   const oc = document.getElementById('gen-old-chips');
   oc.innerHTML = '';
   data.old.forEach(o => {
     const chip = document.createElement('div');
     chip.className = `obj-chip ${o.just_promoted ? 'promoted' : 'old'}`;
-    chip.innerHTML = `<span>${o.name}</span><span>a=${o.age}</span>`;
+    chip.innerHTML = `<span class="obj-chip-name">${escHtml(o.name)}</span><span class="obj-chip-meta"><span>a=${o.age}</span>${makeAgePips(o.age, true)}</span>`;
     oc.appendChild(chip);
   });
   if (data.old.length === 0) {
-    oc.innerHTML = '<span style="font-size:12px;color:var(--txt2)">empty</span>';
+    oc.innerHTML = '<span class="gen-empty">no promoted objects yet</span>';
   }
 
   renderLog('gen-log', data.log, tagGen);
@@ -692,11 +850,11 @@ function renderLog(id, entries, tagger) {
 }
 
 function escHtml(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /* ═══════════════════════════════════════════════════════════
-   PERFORMANCE TAB
+   04 PERFORMANCE TAB
    ═══════════════════════════════════════════════════════════ */
 function updatePerf() {
   const rate = +document.getElementById('sl-rate').value;
@@ -704,30 +862,31 @@ function updatePerf() {
   document.getElementById('sv-rate').textContent = rate;
   document.getElementById('sv-life').textContent = life;
 
-  /* Simulate scores based on workload parameters */
-  const rc  = { lat: Math.min(95, 8+rate*3+(life>6?28:0)),   tput: Math.max(8, 88-rate*5-(life>6?28:0)),  mem: Math.min(95, 20+rate*4+life*5) };
-  const ms  = { lat: Math.min(98, 42+rate*5),                 tput: Math.max(15,72-rate*3),                 mem: Math.min(85, 18+life*7) };
-  const gen = { lat: Math.min(78, 12+rate*2),                 tput: Math.max(42,92-rate*2),                 mem: Math.min(80, 22+life*4) };
+  const rc  = { lat: Math.min(95, 8 + rate * 3 + (life > 6 ? 28 : 0)), tput: Math.max(8, 88 - rate * 5 - (life > 6 ? 28 : 0)), mem: Math.min(95, 20 + rate * 4 + life * 5) };
+  const ms  = { lat: Math.min(98, 42 + rate * 5),                       tput: Math.max(15, 72 - rate * 3),                       mem: Math.min(85, 18 + life * 7) };
+  const gen = { lat: Math.min(78, 12 + rate * 2),                       tput: Math.max(42, 92 - rate * 2),                       mem: Math.min(80, 22 + life * 4) };
 
   const cards = [
-    { label:'Ref Counting — Latency',    val:rc.lat,  color:'--amber', note:'Immediate free, but dealloc chains can cascade' },
-    { label:'Ref Counting — Throughput', val:rc.tput, color:'--green', note:'Per-operation overhead on every pointer write' },
-    { label:'Ref Counting — Memory',     val:rc.mem,  color:'--blue',  note:'Leaks on cycles; immediate elsewhere' },
-    { label:'Mark & Sweep — Latency',    val:ms.lat,  color:'--red',   note:'Stop-the-world pause proportional to heap size' },
-    { label:'Mark & Sweep — Throughput', val:ms.tput, color:'--green', note:'No per-op cost; batch collection is efficient' },
-    { label:'Mark & Sweep — Memory',     val:ms.mem,  color:'--blue',  note:'Accumulates between GC cycles' },
-    { label:'Generational — Latency',    val:gen.lat, color:'--green', note:'Minor GC is very fast; major GC rare' },
-    { label:'Generational — Throughput', val:gen.tput,color:'--green', note:'Best overall; infant-mortality hypothesis pays off' },
-    { label:'Generational — Memory',     val:gen.mem, color:'--blue',  note:'Small write-barrier + card-table overhead' },
+    { label: 'Ref Counting · Latency',    val: rc.lat,  color: '--sig-amber', note: 'Immediate free; cascading drops can spike' },
+    { label: 'Ref Counting · Throughput', val: rc.tput, color: '--sig-green', note: 'Atomic inc/dec overhead on pointer writes' },
+    { label: 'Ref Counting · Memory',     val: rc.mem,  color: '--sig-blue',  note: 'Leaks cyclic graphs unless cycle-collected' },
+    { label: 'Mark & Sweep · Latency',    val: ms.lat,  color: '--sig-red',   note: 'STW pause scales with live heap size' },
+    { label: 'Mark & Sweep · Throughput', val: ms.tput, color: '--sig-green', note: 'Zero write-barrier overhead; batched sweep' },
+    { label: 'Mark & Sweep · Memory',     val: ms.mem,  color: '--sig-blue',  note: 'Dead objects wait until next sweep cycle' },
+    { label: 'Generational · Latency',    val: gen.lat, color: '--sig-green', note: 'Short nursery scans; rare major pauses' },
+    { label: 'Generational · Throughput', val: gen.tput,color: '--sig-green', note: 'Exploits weak generational hypothesis' },
+    { label: 'Generational · Memory',     val: gen.mem, color: '--sig-blue',  note: 'Modest card-table and write-barrier cost' },
   ];
 
   document.getElementById('perf-grid').innerHTML = cards.map(c => `
     <div class="perf-card">
-      <div class="perf-card-name">${c.label}</div>
+      <div class="perf-card-top">
+        <span class="perf-card-name">${c.label}</span>
+        <span class="perf-val">${c.val}%</span>
+      </div>
       <div class="perf-track">
         <div class="perf-fill" style="width:${c.val}%;background:var(${c.color})"></div>
       </div>
-      <div class="perf-val">${c.val}%</div>
       <div class="perf-note">${c.note}</div>
     </div>`).join('');
 }
@@ -741,12 +900,13 @@ function switchTab(t, el) {
   el.classList.add('active');
   document.getElementById('panel-' + t).classList.add('active');
   if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  /* refresh canvas & log scroll after layout change */
-  if (t === 'rc' && rcState) renderRC(rcState);
-  if (t === 'ms' && msState) renderMS(msState);
-  if (t === 'perf') updatePerf();
-  const logEl = document.getElementById(t + '-log');
-  if (logEl) logEl.scrollTop = logEl.scrollHeight;
+  requestAnimationFrame(() => {
+    if (t === 'rc' && rcState) renderRC(rcState);
+    if (t === 'ms' && msState) renderMS(msState);
+    if (t === 'perf') updatePerf();
+    const logEl = document.getElementById(t + '-log');
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
+  });
 }
 
 let resizeRaf = 0;
@@ -775,7 +935,6 @@ window.addEventListener('load', async () => {
   const ok = await checkServer();
   if (!ok) return;
 
-  /* load initial state for all three engines */
   await Promise.all([
     api('GET', '/state/rc'),
     api('GET', '/state/ms'),
@@ -785,5 +944,3 @@ window.addEventListener('load', async () => {
 </script>
 </body>
 </html>
-
-<!-- Polish UI rendering -->
