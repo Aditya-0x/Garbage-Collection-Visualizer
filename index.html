@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <meta name="theme-color" content="#0b0c0e" />
   <title>GC Visualizer — Memory Runtime Inspector</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -468,8 +470,24 @@ function getCtx(id, desiredH) {
   return { ctx, w, h };
 }
 
-const cs = () => getComputedStyle(document.documentElement);
-const v  = name => cs().getPropertyValue(name).trim();
+let themeCache = null;
+function refreshThemeCache() {
+  const styles = getComputedStyle(document.documentElement);
+  const map = {};
+  for (const name of [
+    '--mono', '--txt-3', '--node-bg', '--node-txt', '--node-sub',
+    '--node-freed-bg', '--node-freed-stroke', '--node-edge', '--node-edge-cycle',
+    '--node-white-stroke', '--sig-blue', '--sig-blue-soft', '--sig-green',
+    '--sig-green-soft', '--sig-amber', '--sig-amber-soft', '--sig-red', '--sig-red-soft',
+  ]) {
+    map[name] = styles.getPropertyValue(name).trim();
+  }
+  themeCache = map;
+}
+const v = name => {
+  if (!themeCache) refreshThemeCache();
+  return themeCache[name] || '';
+};
 
 function drawObjectNode(ctx, x, y, r, label, opts) {
   const { stroke, tint, sub, isRoot, isCycle } = opts;
@@ -840,7 +858,11 @@ function tagGen(msg) {
 /* ═══════════════════════════════════════════════════════════
    LOG RENDERER
    ═══════════════════════════════════════════════════════════ */
+const lastLogKeys = new Map();
 function renderLog(id, entries, tagger) {
+  const key = `${entries.length}|${entries[entries.length - 1] ?? ''}`;
+  if (lastLogKeys.get(id) === key) return;
+  lastLogKeys.set(id, key);
   const el = document.getElementById(id);
   el.innerHTML = entries.map(msg => {
     const cls = tagger(msg);
@@ -930,7 +952,7 @@ window.addEventListener('load', async () => {
     document.querySelectorAll('.canvas-wrap').forEach(el => ro.observe(el));
   }
   const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-  if (mq && mq.addEventListener) mq.addEventListener('change', scheduleCanvasRedraw);
+  if (mq && mq.addEventListener) mq.addEventListener('change', () => { refreshThemeCache(); scheduleCanvasRedraw(); });
 
   const ok = await checkServer();
   if (!ok) return;

@@ -11,11 +11,13 @@ An interactive, visual demonstration of three core memory management / garbage c
 
 ## Features
 
-- **Reference Counting:** Visualizes immediate deallocation when reference counts reach zero, and demonstrates how cyclic references cause permanent memory leaks.
-- **Mark & Sweep:** Animates the tracing garbage collector step-by-step. Starting from root nodes, it marks reachable objects (`gray` → `black`) and sweeps unreachable (`white`) objects, resolving cycles cleanly.
-- **Generational Collection:** Dual-zone (young / old generation) visualizer. Watch objects survive minor GCs, promote after surviving 3 collections, and get reclaimed during major GCs.
-- **Performance Simulation:** Adjust allocation rate and object lifetime sliders to compare simulated latency, throughput, and memory overhead across strategies.
-- **Live OS-Level Analytics:** Streams real process RSS (MB) and page faults from the C backend to the header monitor (allocating real backing payloads per object so memory rises and drops visibly).
+- **Precision Memory Profiler UI:** Matte dark/light carbon-and-alabaster workbench (`IBM Plex Sans` + `IBM Plex Mono`, `tabular-nums`, `1px` hairlines, subtle `24px` dot-grid drafting surface, round `favicon.svg`) designed for clarity without visual clutter.
+- **Responsive Split-Pane Layout:** Full-viewport split-pane workspace on desktop (`≥1024px`, all 4 tabs fit inside `1536×700` with no scrolling), natural hairline stack on tablet/mobile, horizontally scrollable `01–04` tab bar on phones, always-visible `RSS` / `Faults` telemetry, and `ResizeObserver`-backed DPR-sharp canvas reflow with auto-fitted labels.
+- **Reference Counting (`01`):** Visualizes immediate deallocation at `rc=0` with curved crimson bidirectional arrows and dashed warning rings highlighting cyclic memory leaks, plus dashed rings for freed slots.
+- **Mark & Sweep (`02`):** Step-by-step tri-color tracing collector (`IDLE | MARKING | SWEEPING` segmented control) with double-ringed root nodes, `gray → black` reachability progression, and safe cycle reclamation.
+- **Generational Collection (`03`):** Nursery / tenured memory regions with 3-pip survival age indicators tracking promotion after 3 minor GCs and full sweeps on major GCs.
+- **Performance Trade-off Model (`04`):** Hairline `3×3` matrix with custom flat range sliders comparing latency, throughput, and memory pressure across workload profiles alongside production runtime notes (`Swift ARC`, `Ruby MRI`, `JVM G1/ZGC`, `V8`, `Go`).
+- **Live OS-Level Analytics:** Streams real process RSS (MB) and page faults from the C backend into the top utility bar.
 - **Per-Session Isolation:** Each browser tab gets its own isolated heap (`?sid=...` with LRU eviction), so concurrent visitors don't overwrite each other's graphs.
 
 ## Architecture
@@ -38,7 +40,7 @@ flowchart LR
    - **Linux / Docker:** POSIX sockets + real RSS from `/proc/self/statm` and page faults from `getrusage(RUSAGE_SELF)`.
    - **Windows:** Winsock2 + real Working Set RSS and page fault counts via `GetProcessMemoryInfo` (`psapi`).
    - Configurable via environment variables (`PORT`, `GC_PAYLOAD_KB`, `GC_MAX_SESSIONS`).
-2. **Web Frontend ([index.html](index.html), [styles.css](styles.css)):** Vanilla HTML, CSS (glassmorphism), and JS (HTML5 Canvas). Auto-targets `http://localhost:8080` locally and `https://gc-visualizer-backend.onrender.com` when deployed, with cold-start retries.
+2. **Web Frontend ([index.html](index.html), [styles.css](styles.css), [favicon.svg](favicon.svg)):** Vanilla HTML, CSS (responsive precision-profiler workbench with `prefers-color-scheme` dark/light palettes and zero external JS dependencies), and HTML5 Canvas with memoized theme lookups and `ResizeObserver` sizing. Auto-targets `http://localhost:8080` locally and `https://gc-visualizer-backend.onrender.com` when deployed, with cold-start retries.
 
 ## API Endpoints
 
